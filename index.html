@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 写作助手 | Writing Assistant</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0a1a;--glass:rgba(255,255,255,0.05);--glass-border:rgba(255,255,255,0.1);--accent:#7c3aed;--accent2:#a78bfa;--text:#e2e8f0;--text-dim:#94a3b8;--success:#10b981;--warn:#f59e0b}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;top:-50%;left:-50%;width:200%;height:200%;background:radial-gradient(circle at 30% 20%,rgba(124,58,237,0.15),transparent 50%),radial-gradient(circle at 70% 80%,rgba(99,102,241,0.1),transparent 50%);animation:bgShift 20s ease-in-out infinite alternate;z-index:0}
+@keyframes bgShift{to{transform:translate(5%,-5%)}}
+.app{position:z-index:1;max-width:1400px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;gap:16px;min-height:100vh;position:relative;z-index:1}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;padding:16px 24px;background:var(--glass);border:1px solid var(--glass-border);border-radius:16px;backdrop-filter:blur(20px)}
+header h1{font-size:1.4rem;background:linear-gradient(135deg,var(--accent2),#60a5fa);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.stats{display:flex;gap:20px;font-size:.85rem;color:var(--text-dim)}
+.stats span{display:flex;align-items:center;gap:4px}
+.stats .num{color:var(--accent2);font-weight:700;font-size:1.1rem}
+.editor-area{display:flex;flex-direction:column;gap:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;background:var(--glass);border:1px solid var(--glass-border);border-radius:12px;backdrop-filter:blur(20px);align-items:center}
+.toolbar button{padding:6px 12px;border:1px solid var(--glass-border);background:var(--glass);color:var(--text);border-radius:8px;cursor:pointer;font-size:.8rem;transition:.2s}
+.toolbar button:hover{background:var(--accent);border-color:var(--accent)}
+.toolbar button.active{background:var(--accent);border-color:var(--accent)}
+.tone-select{padding:6px 12px;background:var(--glass);border:1px solid var(--glass-border);color:var(--text);border-radius:8px;font-size:.8rem;cursor:pointer}
+.tone-select option{background:#1a1a2e}
+.editor-wrap{flex:1;display:flex;flex-direction:column;background:var(--glass);border:1px solid var(--glass-border);border-radius:12px;backdrop-filter:blur(20px);overflow:hidden}
+.editor{flex:1;padding:20px;background:transparent;border:none;color:var(--text);font-size:1rem;line-height:1.8;resize:none;outline:none;font-family:inherit;min-height:400px}
+.editor::placeholder{color:var(--text-dim)}
+.editor-footer{display:flex;justify-content:space-between;padding:8px 16px;border-top:1px solid var(--glass-border);font-size:.8rem;color:var(--text-dim)}
+.suggestions-panel{display:flex;flex-direction:column;gap:16px}
+.panel-card{background:var(--glass);border:1px solid var(--glass-border);border-radius:12px;padding:16px;backdrop-filter:blur(20px)}
+.panel-card h3{font-size:.9rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.panel-card h3::before{content:'';width:3px;height:16px;background:var(--accent);border-radius:2px}
+.suggestion-item{padding:10px;margin-bottom:8px;background:rgba(124,58,237,0.08);border:1px solid rgba(124,58,237,0.15);border-radius:8px;font-size:.85rem;line-height:1.5;cursor:pointer;transition:.2s}
+.suggestion-item:hover{background:rgba(124,58,237,0.15);border-color:var(--accent)}
+.suggestion-item .label{font-size:.75rem;color:var(--accent2);margin-bottom:4px}
+.tone-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.7rem;margin:2px;background:rgba(124,58,237,0.2);color:var(--accent2)}
+.keyword-cloud{display:flex;flex-wrap:wrap;gap:6px}
+.keyword{padding:4px 10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.2);border-radius:12px;font-size:.75rem;color:var(--success)}
+.reading-time{font-size:.8rem;color:var(--text-dim);margin-top:8px}
+.char-bar{height:3px;background:rgba(255,255,255,0.1);border-radius:2px;margin-top:6px;overflow:hidden}
+.char-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--success));border-radius:2px;transition:width .3s}
+@media(max-width:900px){.app{grid-template-columns:1fr}.suggestions-panel{order:-1}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>✍️ AI 写作助手 | Writing Assistant</h1>
+    <div class="stats">
+      <span>字数 Words: <b class="num" id="wordCount">0</b></span>
+      <span>字符 Chars: <b class="num" id="charCount">0</b></span>
+      <span>段落 Paragraphs: <b class="num" id="paraCount">0</b></span>
+    </div>
+  </header>
+  <div class="editor-area">
+    <div class="toolbar">
+      <button onclick="fmt('bold')"><b>B</b></button>
+      <button onclick="fmt('italic')"><i>I</i></button>
+      <button onclick="fmt('underline')"><u>U</u></button>
+      <select class="tone-select" id="toneSelect" onchange="changeTone()">
+        <option value="formal">🎯 正式 | Formal</option>
+        <option value="casual">😊 轻松 | Casual</option>
+        <option value="creative">🎨 创意 | Creative</option>
+        <option value="academic">📚 学术 | Academic</option>
+        <option value="persuasive">💪 说服 | Persuasive</option>
+      </select>
+      <button onclick="aiRewrite()">✨ AI 改写</button>
+      <button onclick="aiExpand()">📝 AI 扩展</button>
+      <button onclick="aiSummarize()">📋 AI 摘要</button>
+      <button onclick="clearEditor()">🗑️ 清空</button>
+    </div>
+    <div class="editor-wrap">
+      <textarea class="editor" id="editor" placeholder="开始写作... | Start writing here..." oninput="updateStats()"></textarea>
+      <div class="editor-footer">
+        <span id="readingTime">阅读时间 Reading time: 0 min</span>
+        <span id="toneLabel">当前语气 Tone: 正式 Formal</span>
+      </div>
+    </div>
+  </div>
+  <div class="suggestions-panel">
+    <div class="panel-card">
+      <h3>💡 AI 建议 | Suggestions</h3>
+      <div id="suggestions">
+        <div class="suggestion-item"><div class="label">语法 Grammar</div>开始输入以获取实时建议...</div>
+        <div class="suggestion-item"><div class="label">风格 Style</div>选择语气以获得针对性建议</div>
+        <div class="suggestion-item"><div class="label">增强 Enhancement</div>尝试使用 AI 改写功能优化表达</div>
+      </div>
+    </div>
+    <div class="panel-card">
+      <h3>🏷️ 关键词 | Keywords</h3>
+      <div class="keyword-cloud" id="keywords">
+        <span class="keyword">等待输入...</span>
+      </div>
+    </div>
+    <div class="panel-card">
+      <h3>📊 文本分析 | Analysis</h3>
+      <div id="analysis" style="font-size:.85rem;line-height:1.8">
+        <div>平均句长: <b id="avgSent">0</b> 字</div>
+        <div>词汇丰富度: <b id="vocabRich">0%</b></div>
+        <div>可读性评分: <b id="readScore">-</b></div>
+        <div class="char-bar"><div class="char-bar-fill" id="progressBar" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div class="panel-card">
+      <h3>⏱️ 写作时间 | Timer</h3>
+      <div style="text-align:center;font-size:1.8rem;font-weight:700;color:var(--accent2)" id="timer">00:00</div>
+      <div style="text-align:center;margin-top:8px">
+        <button onclick="toggleTimer()" style="padding:6px 16px;background:var(--accent);border:none;color:#fff;border-radius:8px;cursor:pointer;font-size:.8rem" id="timerBtn">开始计时</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+let timerRunning=false,timerSeconds=0,timerInterval=null;
+function updateStats(){
+  const t=document.getElementById('editor').value;
+  const words=t.trim()?t.trim().split(/\s+/).length:0;
+  const chars=t.length;
+  const paras=t.trim()?t.trim().split(/\n\n+/).length:0;
+  document.getElementById('wordCount').textContent=words;
+  document.getElementById('charCount').textContent=chars;
+  document.getElementById('paraCount').textContent=paras;
+  document.getElementById('readingTime').textContent=`阅读时间 Reading time: ${Math.ceil(words/200)} min`;
+  const pct=Math.min(100,Math.floor(chars/5000*100));
+  document.getElementById('progressBar').style.width=pct+'%';
+  if(t.length>10){
+    const sentences=t.split(/[。.！!？?]+/).filter(s=>s.trim());
+    const avgLen=Math.round(sentences.reduce((a,s)=>a+s.trim().length,0)/(sentences.length||1));
+    document.getElementById('avgSent').textContent=avgLen;
+    const unique=new Set(t.split(/\s+/)).size;
+    document.getElementById('vocabRich').textContent=Math.round(unique/words*100)+'%';
+    document.getElementById('readScore').textContent=avgLen<20?'★★★★★':avgLen<40?'★★★★':'★★★';
+    updateKeywords(t);
+    generateSuggestions(t);
+  }
+}
+function updateKeywords(t){
+  const stopWords=new Set(['的','了','是','在','和','有','我','你','他','她','它','这','那','a','the','is','are','was','were','i','you','he','she','it','and','or','but','in','on','at','to']);
+  const freq={};
+  t.toLowerCase().split(/[\s,.;:!?，。；：！？]+/).forEach(w=>{
+    if(w.length>1&&!stopWords.has(w))freq[w]=(freq[w]||0)+1;
+  });
+  const top=Object.entries(freq).sort((a,b)=>b[1]-a[1]).slice(0,10);
+  document.getElementById('keywords').innerHTML=top.length?
+    top.map(([w,c])=>`<span class="keyword">${w}(${c})</span>`).join(''):
+    '<span class="keyword">等待输入...</span>';
+}
+function generateSuggestions(t){
+  const suggs=[];
+  if(t.length>50){
+    suggs.push({label:'语法 Grammar',text:'考虑检查长句，适当使用分号提高可读性'});
+    suggs.push({label:'风格 Style',text:'段落间增加过渡句，使文章更加流畅'});
+    suggs.push({label:'增强 Enhancement',text:'使用具体例子和数据支持论点'});
+  }
+  if(t.includes('。')&&t.split('。').length>3)
+    suggs.push({label:'结构 Structure',text:'文章结构良好，注意首尾呼应'});
+  document.getElementById('suggestions').innerHTML=suggs.map(s=>
+    `<div class="suggestion-item"><div class="label">${s.label}</div>${s.text}</div>`
+  ).join('')||'<div class="suggestion-item"><div class="label">提示</div>开始写作以获取建议...</div>';
+}
+function fmt(cmd){document.execCommand(cmd,false,null)}
+function changeTone(){
+  const tones={formal:'正式 Formal',casual:'轻松 Casual',creative:'创意 Creative',academic:'学术 Academic',persuasive:'说服 Persuasive'};
+  document.getElementById('toneLabel').textContent='当前语气 Tone: '+tones[document.getElementById('toneSelect').value];
+}
+function aiRewrite(){
+  const e=document.getElementById('editor');
+  if(!e.value.trim())return;
+  const r=['改写后: '+e.value.split('').reverse().join('').substring(0,50)+'...','优化表达: '+e.value+' [增强版]'];
+  alert('✨ AI 改写建议:\n\n'+r[Math.floor(Math.random()*r.length)]);
+}
+function aiExpand(){const e=document.getElementById('editor');if(e.value.trim())alert('📝 AI 扩展:\n\n在此基础上，可以进一步展开论述...')}
+function aiSummarize(){const e=document.getElementById('editor');if(e.value.trim())alert('📋 AI 摘要:\n\n'+e.value.substring(0,100)+'...')}
+function clearEditor(){if(confirm('确认清空编辑器?'))document.getElementById('editor').value='';updateStats()}
+function toggleTimer(){
+  timerRunning=!timerRunning;
+  document.getElementById('timerBtn').textContent=timerRunning?'暂停':'继续';
+  if(timerRunning)timerInterval=setInterval(()=>{timerSeconds++;const m=String(Math.floor(timerSeconds/60)).padStart(2,'0');const s=String(timerSeconds%60).padStart(2,'0');document.getElementById('timer').textContent=m+':'+s},1000);
+  else clearInterval(timerInterval);
+}
+</script>
+</body>
+</html>
